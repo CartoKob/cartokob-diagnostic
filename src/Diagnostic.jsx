@@ -63,13 +63,6 @@ const url=p.urlfic;
 return <div className="fact-hit"><dt>Doc. urbanisme</dt><dd>{url?<a href={url} target="_blank" rel="noreferrer">{type}{nom?' · '+nom:''} <ArrowUpRight size={12}/></a>:<>{type}{nom?' · '+nom:''}</>}</dd></div>;
 }
 
-function DocurbaLine({src}){
-if(!src||src.status==='loading')return <div><dt>État du doc. d’urbanisme</dt><dd className="fact-loading">…</dd></div>;
-if(src.status==='error')return <div><dt>État du doc. d’urbanisme</dt><dd className="fact-error">Indisponible</dd></div>;
-if(!src.items.length)return <div><dt>État du doc. d’urbanisme</dt><dd className="count-zero">Non renseigné</dd></div>;
-return <div className="fact-hit"><dt>État du doc. d’urbanisme</dt><dd>{src.items.map(i=>i.value).join(' · ')}</dd></div>;
-}
-
 function PprBlock({src}){
 if(!src||src.status==='loading')return <div><dt>PPR</dt><dd className="fact-loading">…</dd></div>;
 if(src.status==='error')return <div><dt>PPR</dt><dd className="fact-error">Indisponible</dd></div>;
@@ -105,6 +98,48 @@ if(!src||src.status==='loading')return <div><dt>Servitudes SUP surfaciques</dt><
 if(src.status==='error'||!src.items?.length)return <div><dt>Servitudes SUP surfaciques</dt><dd className="count-zero">{src?.status==='error'?'Indisponible':'Aucune au point'}</dd></div>;
 const names=[...new Set(src.items.map(x=>featureLabel(x,'supSurface')).filter(Boolean))].slice(0,3);
 return <div className="fact-hit"><dt>Servitudes SUP ({src.items.length})</dt><dd>{names.join(' · ')}</dd></div>;
+}
+
+/* ---- Bloc Tissu économique ---- */
+const NAF_SEC={A:'Agriculture',B:'Industries extractives',C:'Industrie manufacturière',D:'Énergie',E:'Eau & environnement',F:'Construction',G:'Commerce',H:'Transport & logistique',I:'Hôtellerie & restauration',J:'Information & communication',K:'Finance & assurance',L:'Immobilier',M:'Services spécialisés',N:'Services administratifs',O:'Administration publique',P:'Enseignement',Q:'Santé & action sociale',R:'Arts, sports & loisirs',S:'Autres services',T:'Ménages employeurs',U:'Org. extraterritoriales'};
+function EntreprisesBlock({src}){
+if(!src||src.status==='loading')return <section className="diagnostic-section"><h3>Tissu économique · 500 m</h3><p>Chargement…</p></section>;
+if(src.status==='error')return <section className="diagnostic-section"><h3>Tissu économique · 500 m</h3><p className="data-warning">Données indisponibles</p></section>;
+if(!src.items?.length)return <section className="diagnostic-section"><h3>Tissu économique · 500 m</h3><p className="empty-result">Aucun établissement actif dans ce périmètre</p></section>;
+const bySec={};for(const e of src.items){const s=e.section||'?';bySec[s]=(bySec[s]||0)+1;}
+const topSec=Object.entries(bySec).sort((a,b)=>b[1]-a[1]).slice(0,5);
+const total=src.items.length;
+return <section className="diagnostic-section">
+<h3>Tissu économique · 500 m</h3>
+<p className="eco-summary"><strong>{total}</strong> établissement{total>1?'s':''} actif{total>1?'s':''} recensé{total>1?'s':''} dans un rayon de 500 m</p>
+<dl className="readable-facts eco-facts">
+{topSec.map(([s,n])=><div key={s}><dt>{NAF_SEC[s]||s}</dt><dd>{n}</dd></div>)}
+</dl>
+<p className="eco-note">Source : API Recherche d&apos;entreprises · data.gouv.fr</p>
+</section>;
+}
+
+/* ---- Bloc Services Publics ---- */
+function ServicesBlock({src}){
+if(!src||src.status==='loading')return <section className="diagnostic-section"><h3>Services publics de proximité</h3><p>Chargement…</p></section>;
+if(src.status==='error')return <section className="diagnostic-section"><h3>Services publics de proximité</h3><p className="data-warning">Données indisponibles</p></section>;
+if(!src.items?.length)return <section className="diagnostic-section"><h3>Services publics de proximité</h3><p className="empty-result">Aucun service public référencé pour cette commune</p></section>;
+const visible=src.items.slice(0,12);
+const rest=src.items.length-12;
+return <section className="diagnostic-section">
+<h3>Services publics de proximité · {src.items.length} référencé{src.items.length>1?'s':''}</h3>
+<ul className="services-list">
+{visible.map((s,i)=><li key={i} className="service-item">
+<span className="service-nom">{s.nom}</span>
+{s.type&&<span className="service-type">{s.type}</span>}
+<span className="service-actions">
+{s.telephone&&<a href={`tel:${s.telephone.replace(/\s/g,'')}`} className="service-tel">{s.telephone}</a>}
+{s.url&&<a href={s.url} target="_blank" rel="noreferrer" className="service-link">Fiche <ArrowUpRight size={11}/></a>}
+</span>
+</li>)}
+{rest>0&&<li className="service-more">+{rest} autre{rest>1?'s':''} sur <a href="https://lannuaire.service-public.fr/" target="_blank" rel="noreferrer">service-public.fr <ArrowUpRight size={11}/></a></li>}
+</ul>
+</section>;
 }
 
 export function Diagnostic({city,point,onGeometry,onIsochrone}){
@@ -168,7 +203,6 @@ return <>
 <h3>Foncier &amp; Constructibilité</h3>
 <dl className="readable-facts colored-facts promoteur-facts">
 <GpuDocLine src={data.gpuDoc}/>
-<DocurbaLine src={data.docurba}/>
 <ZonePluLine src={data.urban}/>
 <ScotLine src={data.scot}/>
 <PprBlock src={data.ppr}/>
@@ -176,12 +210,15 @@ return <>
 <ServitudesLine src={data.supSurface}/>
 </dl>
 <div className="promoteur-links">
-<a href={`https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=${point.lon}&lat=${point.lat}&zoom=17`} target="_blank" rel="noreferrer">Géoportail de l'urbanisme <ArrowUpRight size={12}/></a>
+<a href={`https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=${point.lon}&lat=${point.lat}&zoom=17`} target="_blank" rel="noreferrer">Géoportail de l&apos;urbanisme <ArrowUpRight size={12}/></a>
 <a href="https://artificialisation.developpement-durable.gouv.fr/cartographie" target="_blank" rel="noreferrer">Cartographie ZAN / Artificialisation <ArrowUpRight size={12}/></a>
 <a href="https://www.georisques.gouv.fr/" target="_blank" rel="noreferrer">Géorisques <ArrowUpRight size={12}/></a>
 </div>
-<p className="promoteur-disclaimer">Doc. d'urbanisme, zone PLU, SCoT, PPR et servitudes SUP vérifiés au point exact. État du document d'urbanisme (Docurba) et risques à l'échelle communale (GASPAR). Pour le taux d'artificialisation voir le portail ZAN. La constructibilité effective reste à vérifier dans les documents opposables.</p>
+<p className="promoteur-disclaimer">Doc. d&apos;urbanisme, zone PLU, SCoT, PPR et servitudes SUP vérifiés au point exact. Risques à l&apos;échelle communale (GASPAR). Pour le taux d&apos;artificialisation voir le portail ZAN. La constructibilité effective reste à vérifier dans les documents opposables.</p>
 </section>}
+
+{/* BLOC Tissu économique (promoteur uniquement) */}
+{audience==='promoteur'&&<EntreprisesBlock src={data.entreprises}/>}
 
 {/* BLOC 2 : Bâtiments (si identifié) */}
 {data.buildings&&<section className="diagnostic-section">
@@ -191,7 +228,7 @@ return <>
 
 {/* BLOC 3 : Servitudes (grille compacte) */}
 <section className="diagnostic-section">
-<h3>Servitudes d'utilité publique</h3>
+<h3>Servitudes d&apos;utilité publique</h3>
 <dl className="readable-facts sup-facts">
 <CountCard label="Surfaciques" src={data.supSurface} accentHit/>
 <CountCard label="Linéaires" src={data.supLine} accentHit/>
@@ -222,6 +259,9 @@ return <>
 </dl>
 </section>
 
+{/* BLOC Services publics (tous les onglets) */}
+<ServicesBlock src={data.services}/>
+
 {/* BLOC 6 : Accessibilité à pied */}
 <section className="diagnostic-section">
 <h3>Accessibilité à pied · 15 min</h3>
@@ -238,9 +278,9 @@ return <>
 <SourceNotes>
 <h4>Diagnostic parcellaire</h4>
 {Object.values(data).filter(d=>d.key&&d.url).map(d=><p key={d.key}><a href={d.url} target="_blank" rel="noreferrer">{d.title} · {d.source}</a>{d.queriedAt?' · '+new Date(d.queriedAt).toLocaleDateString('fr-FR'):''}</p>)}
-<p>Zonages vérifiés au point, pas sur toute la parcelle. Un résultat vide ne prouve pas une absence de contrainte. La constructibilité reste à vérifier dans les documents opposables. DPE associé au groupe de bâtiments, à vérifier pour le logement. Les risques et PPR sont communaux. Taux d'artificialisation à l'échelle de la commune. Marche : estimation Valhalla / OpenStreetMap, accessibilité PMR non vérifiée.</p>
+<p>Zonages vérifiés au point, pas sur toute la parcelle. Un résultat vide ne prouve pas une absence de contrainte. La constructibilité reste à vérifier dans les documents opposables. DPE associé au groupe de bâtiments, à vérifier pour le logement. Les risques et PPR sont communaux. Taux d&apos;artificialisation à l&apos;échelle de la commune. Marche : estimation Valhalla / OpenStreetMap, accessibilité PMR non vérifiée. Tissu économique : établissements actifs dans un rayon de 500 m, source API Recherche d&apos;entreprises. Services publics : annuaire de l&apos;administration à l&apos;échelle communale.</p>
 <div className="source-links">
-<a href={`https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=${point.lon}&lat=${point.lat}&zoom=17`} target="_blank" rel="noreferrer">Documents d'urbanisme <ArrowUpRight/></a>
+<a href={`https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=${point.lon}&lat=${point.lat}&zoom=17`} target="_blank" rel="noreferrer">Documents d&apos;urbanisme <ArrowUpRight/></a>
 <a href={`https://www.georisques.gouv.fr/api/v1/rapport_pdf?latlon=${point.lon},${point.lat}`} target="_blank" rel="noreferrer">Rapport Géorisques <ArrowUpRight/></a>
 </div>
 </SourceNotes>
