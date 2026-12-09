@@ -153,7 +153,7 @@ async function isochrone(){walkController.current?.abort();const controller=new 
 const [pdfError,setPdfError]=useState(''),[pdfBusy,setPdfBusy]=useState(false);
 async function exportReport(){
 setPdfError('');setPdfBusy(true);
-try{const {createDiagnosticPdf}=await import('./report-pdf.js');const pdf=createDiagnosticPdf({city,point,data});const slug=String(city.nom||'commune').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'');pdf.save(`CartoKob-synthese-${slug}-${city.code}.pdf`);}
+try{const [{createDiagnosticPdf},{buildMapImage}]=await Promise.all([import('./report-pdf.js'),import('./map-image.js')]);const mapImage=await buildMapImage(point);const pdf=createDiagnosticPdf({city,point,data,mapImage});const slug=String(city.nom||'commune').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'');pdf.save(`CartoKob-synthese-${slug}-${city.code}.pdf`);}
 catch{setPdfError("La synthèse PDF n'a pas pu être créée. Réessayez.");}
 finally{setPdfBusy(false);}
 }
