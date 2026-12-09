@@ -173,7 +173,7 @@ return <>
 <p className="dialog-intro">{point.label||'Point sélectionné sur la carte'}<br/><span>{point.lat.toFixed(5)}° N · {point.lon.toFixed(5)}° E</span></p>
 <div className="report-actions">
 <button onClick={()=>setRetry(x=>x+1)}><ArrowClockwise/> Actualiser</button>
-<button onClick={exportReport} disabled={pdfBusy||Object.keys(data).length===0||Object.values(data).some(d=>d.status==='loading')}><DownloadSimple/> {pdfBusy?'Préparation…':'Ouvrir la synthèse PDF'}</button>
+<button onClick={exportReport} disabled={pdfBusy||Object.keys(data).length===0||Object.values(data).some(d=>d.status==='loading')}><DownloadSimple/> {pdfBusy?'Préparation…':'Télécharger la synthèse PDF'}</button>
 </div>
 {pdfError&&<p role="alert" className="data-warning">{pdfError}</p>}
 
