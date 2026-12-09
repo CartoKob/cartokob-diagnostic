@@ -33,7 +33,7 @@ function essentials(data){
  if(!down(sv)&&sv.items.length)add('Services publics','ok',`${sv.items.length} dans la commune`);
  return rows;
 }
-export function createDiagnosticPdf({city,point,data,mapImage=null,now=new Date()}){
+export function createDiagnosticPdf({city,point,data,plan=null,now=new Date()}){
  const pdf=new jsPDF({unit:'mm',format:'a4'});let y=24;
  pdf.setProperties({title:`CartoKob - Synthèse ${city.nom}`,subject:'Diagnostic territorial et parcellaire',author:'CartoKob',creator:'CartoKob'});
  function page(){pdf.setFillColor(paper);pdf.rect(0,0,210,297,'F');pdf.setTextColor(navy);pdf.setFont('times','bold');pdf.setFontSize(25);pdf.text('CartoKob',18,18);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(muted);pdf.text('COMPRENDRE LES TERRITOIRES',192,15,{align:'right'});pdf.text('POUR AGIR DEMAIN',192,19,{align:'right'});pdf.setDrawColor(line);pdf.line(18,24,192,24);y=34;}
@@ -43,7 +43,22 @@ export function createDiagnosticPdf({city,point,data,mapImage=null,now=new Date(
  page();
  text('FICHE PARCELLAIRE',{size:9,color:muted,gap:7});text(city.nom,{font:'times',size:30,style:'bold',gap:2});
  text(`${point.label||'Point sélectionné'} | ${city.departement?.nom||''} | ${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`,{size:9,color:muted,gap:3});
- if(mapImage){const h=174*520/1000;pdf.addImage(mapImage,'PNG',18,y,174,h,undefined,'FAST');pdf.setDrawColor(line);pdf.rect(18,y,174,h,'S');y+=h+3;}
+ if(plan){
+  const W=174,H=76,X=18,Y0=y,k=Math.cos(point.lat*Math.PI/180)*111320,sc=W/380;
+  const pt=([lo,la])=>[X+W/2+(lo-point.lon)*k*sc,Y0+H/2-(la-point.lat)*110574*sc];
+  const rings=f=>{const g=f?.geometry;if(!g)return[];return g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(c=>c[0]):[]};
+  const draw=(ring,fill,stroke,lw)=>{if(!ring||ring.length<3)return;const P=ring.map(pt);if(P.every(([px,py])=>px<X-W||px>X+2*W||py<Y0-H||py>Y0+2*H))return;pdf.setFillColor(fill);pdf.setDrawColor(stroke);pdf.setLineWidth(lw);pdf.lines(P.slice(1).map((q,i)=>[q[0]-P[i][0],q[1]-P[i][1]]),P[0][0],P[0][1],[1,1],'FD',true);};
+  pdf.setFillColor('#ffffff');pdf.rect(X,Y0,W,H,'F');
+  pdf.saveGraphicsState();pdf.rect(X,Y0,W,H,null);pdf.clip();pdf.discardPath();
+  for(const f of plan.parcels)for(const r of rings(f))draw(r,'#f6f2e8','#bdb6a4',.12);
+  for(const f of plan.buildings)for(const r of rings(f))draw(r,'#cfc9bb','#8f8979',.08);
+  const sel=(data.parcel?.items||[]);for(const f of sel)for(const r of rings(f))draw(r,'#cfdcff','#2353f4',.5);
+  pdf.restoreGraphicsState();
+  const cx=X+W/2,cy=Y0+H/2;pdf.setFillColor('#ffffff');pdf.circle(cx,cy,2.2,'F');pdf.setFillColor('#2353f4');pdf.circle(cx,cy,1.5,'F');
+  pdf.setDrawColor(line);pdf.setLineWidth(.2);pdf.rect(X,Y0,W,H,'S');
+  pdf.setFillColor('#ffffff');pdf.rect(X+1,Y0+H-5.2,104,4.2,'F');pdf.setFont('helvetica','normal');pdf.setFontSize(6.5);pdf.setTextColor(muted);pdf.text('Plan : parcellaire IGN / DGFiP, bâti BD TOPO · repère bleu = point sélectionné',X+2.5,Y0+H-2.1);
+  y+=H+5;
+ }
  heading('L\'essentiel',16);
  const colors={ok,warn};
  for(const row of essentials(data)){
