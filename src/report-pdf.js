@@ -10,30 +10,27 @@ function distinct(items,key){const map=new Map();for(const it of items||[]){cons
 const sample=(list,max)=>list.length>max?`${list.slice(0,max).join(' ; ')} ; +${list.length-max} autre(s)`:list.join(' ; ');
 // Lignes de la synthèse : {label,status:'ok'|'warn'|'off',text}
 function essentials(data){
- const rows=[],get=k=>data[k];
- const down=d=>!d||d.status==='error'||d.status==='loading';
+ const rows=[],get=k=>data[k],down=d=>!d||d.status!=='success';
+ const add=(label,status,text)=>rows.push({label,status,text});
  const p=get('parcel');
- if(p){rows.push(down(p)?{label:'Parcelle',status:'off',text:'Source indisponible'}:p.items.length?{label:'Parcelle',status:'ok',text:p.items.length>1?`${p.items.length} parcelles au point : ${sample(distinct(p.items,'parcel'),2)}`:labelOf(p.items[0],'parcel')}:{label:'Parcelle',status:'off',text:'Aucune parcelle retournée à ce point'});}
+ if(!down(p)&&p.items.length)add('Parcelle','ok',p.items.length>1?`${p.items.length} parcelles au point : ${sample(distinct(p.items,'parcel'),2)}`:labelOf(p.items[0],'parcel'));
  const u=get('urban');
- if(u)rows.push(down(u)?{label:'Zonage PLU',status:'off',text:'Source indisponible'}:u.items.length?{label:'Zonage PLU',status:'ok',text:sample(distinct(u.items,'urban'),3)}:{label:'Zonage PLU',status:'warn',text:'Aucune zone d\'urbanisme retournée : vérifier en mairie (RNU possible)'});
- const sups=['supSurface','supLine','supPoint'].map(k=>get(k)).filter(Boolean);
- if(sups.length){const bad=sups.filter(down).length;const items=sups.flatMap(d=>d.status==='success'?d.items.map(i=>({d,i})):[]);
-  const labels=[...new Set(items.map(({d,i})=>clean(labelOf(i,d.key))))];
-  rows.push(items.length?{label:'Servitudes',status:'warn',text:`${items.length} servitude(s) au point : ${sample(labels,3)}`}:bad===sups.length?{label:'Servitudes',status:'off',text:'Sources indisponibles'}:{label:'Servitudes',status:bad?'off':'ok',text:bad?'Aucune servitude détectée, mais une source est indisponible':'Aucune servitude au point'});}
+ if(!down(u))add('Zonage PLU',u.items.length?'ok':'warn',u.items.length?sample(distinct(u.items,'urban'),3):'Aucune zone retournée : vérifier en mairie (RNU possible)');
+ const sups=['supSurface','supLine','supPoint'].map(k=>get(k)).filter(Boolean),okSups=sups.filter(d=>!down(d));
+ if(okSups.length){const items=okSups.flatMap(d=>d.items.map(i=>({d,i})));const labels=[...new Set(items.map(({d,i})=>clean(labelOf(i,d.key))))];
+  add('Servitudes',items.length?'warn':'ok',items.length?`${items.length} au point : ${sample(labels,3)}`:`Aucune au point${okSups.length<sups.length?` (${okSups.length}/${sups.length} sources)`:''}`);}
  const r=get('risks'),ppr=get('ppr');
- if(r){const list=r.status==='success'?r.items:[];const pn=ppr?.status==='success'?ppr.items.length:null;
-  rows.push(down(r)?{label:'Risques commune',status:'off',text:'Source indisponible'}:{label:'Risques commune',status:list.length?'warn':'ok',text:list.length?`${list.length} risque(s) recensé(s) : ${sample(list.map(clean),4)}${pn?` ; ${pn} PPR`:''}`:'Aucun risque recensé par GASPAR pour la commune'});}
- const envs=ENV.map(k=>get(k)).filter(Boolean);
- if(envs.length){const found=envs.filter(d=>d.status==='success'&&d.items.length);const bad=envs.filter(down).length;
-  rows.push(found.length?{label:'Environnement',status:'warn',text:sample(found.map(d=>`${ENV_NAME[d.key]} : ${sample(distinct(d.items,d.key),2)}`),3)}:{label:'Environnement',status:bad?'off':'ok',text:bad?`Aucun périmètre détecté, ${bad} source(s) indisponible(s)`:'Aucun périmètre protégé au point'});}
+ if(!down(r)){const pn=ppr?.status==='success'?ppr.items.length:0;add('Risques commune',r.items.length?'warn':'ok',r.items.length?`${sample(r.items.map(clean),5)}${pn?` ; ${pn} PPR`:''}`:'Aucun risque recensé');}
+ const envs=ENV.map(k=>get(k)).filter(Boolean),okEnv=envs.filter(d=>!down(d)),found=okEnv.filter(d=>d.items.length);
+ if(okEnv.length)add('Environnement',found.length?'warn':'ok',found.length?sample(found.map(d=>`${ENV_NAME[d.key]} : ${sample(distinct(d.items,d.key),2)}`),3):`Aucun périmètre protégé au point${okEnv.length<envs.length?` (${okEnv.length}/${envs.length} sources)`:''}`);
  const b=get('buildings');
- if(b)rows.push(down(b)?{label:'Bâtiments',status:'off',text:'Source indisponible'}:b.items.length?{label:'Bâtiments',status:'ok',text:`${b.items.length} groupe(s) de bâtiments${b.items[0]?.properties?.annee_construction?` · construction ${b.items[0].properties.annee_construction}`:''}${b.items[0]?.properties?.classe_bilan_dpe?` · DPE ${b.items[0].properties.classe_bilan_dpe}`:''}`}:{label:'Bâtiments',status:'off',text:'Aucun bâtiment associé à la parcelle'});
+ if(!down(b)&&b.items.length){const q=b.items[0].properties||{};add('Bâtiments','ok',`${b.items.length} groupe(s)${q.annee_construction?` · construit en ${q.annee_construction}`:''}${q.classe_bilan_dpe?` · DPE ${q.classe_bilan_dpe}`:''}`);}
  const o=get('proprietaire');
- if(o)rows.push(down(o)?{label:'Propriétaires',status:'off',text:'Source indisponible'}:o.items.length?{label:'Propriétaires',status:'ok',text:sample(distinct(o.items,'proprietaire'),2)}:{label:'Propriétaires',status:'off',text:'Aucune personne morale diffusée (les personnes physiques ne le sont pas)'});
+ if(!down(o)&&o.items.length)add('Propriétaires','ok',sample(distinct(o.items,'proprietaire'),2));
  const e=get('entreprises');
- if(e)rows.push(down(e)?{label:'Activité 500 m',status:'off',text:'Source indisponible'}:{label:'Activité 500 m',status:'ok',text:`${e.items.length}${e.truncated||e.items.length>=25?'+':''} établissement(s) actif(s)`});
- const s=get('services');
- if(s)rows.push(down(s)?{label:'Services publics',status:'off',text:'Source indisponible'}:{label:'Services publics',status:'ok',text:`${s.items.length} service(s) dans la commune`});
+ if(!down(e))add('Activité 500 m','ok',`${e.items.length}${e.truncated||e.items.length>=25?'+':''} établissement(s) actif(s)`);
+ const sv=get('services');
+ if(!down(sv)&&sv.items.length)add('Services publics','ok',`${sv.items.length} dans la commune`);
  return rows;
 }
 export function createDiagnosticPdf({city,point,data,mapImage=null,now=new Date()}){
@@ -45,36 +42,29 @@ export function createDiagnosticPdf({city,point,data,mapImage=null,now=new Date(
  function heading(label,size=17){room(20);y+=3;text(label,{font:'times',style:'bold',size,gap:3});}
  page();
  text('FICHE PARCELLAIRE',{size:9,color:muted,gap:7});text(city.nom,{font:'times',size:30,style:'bold',gap:2});
- text(`${point.label||'Point sélectionné sur la carte'} | ${city.departement?.nom||''} | Commune ${city.code} | ${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`,{size:9,color:muted,gap:4});
- if(mapImage){const h=174*680/1300;pdf.addImage(mapImage,'JPEG',18,y,174,h);pdf.setDrawColor(line);pdf.rect(18,y,174,h);y+=h+2;text('Repère bleu : point sélectionné. Lignes : parcellaire cadastral.',{size:8,color:muted,gap:3});}
- heading('L\'essentiel');
- const rows=essentials(data),colors={ok,warn,off};
- for(const row of rows){
+ text(`${point.label||'Point sélectionné'} | ${city.departement?.nom||''} | ${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`,{size:9,color:muted,gap:3});
+ if(mapImage){const h=174*520/1000;pdf.addImage(mapImage,'PNG',18,y,174,h,undefined,'FAST');pdf.setDrawColor(line);pdf.rect(18,y,174,h,'S');y+=h+3;}
+ heading('L\'essentiel',16);
+ const colors={ok,warn};
+ for(const row of essentials(data)){
   pdf.setFont('helvetica','normal');pdf.setFontSize(9.5);const lines=pdf.splitTextToSize(clean(row.text),132);const h=Math.max(7,lines.length*4.3+3);room(h);
   pdf.setDrawColor('#e3dfd3');pdf.line(18,y+h-.5,192,y+h-.5);
   pdf.setFillColor(colors[row.status]);pdf.circle(20,y+3.2,1.6,'F');
   pdf.setFont('helvetica','bold');pdf.setFontSize(9.5);pdf.setTextColor(navy);pdf.text(clean(row.label),25,y+4);
-  pdf.setFont('helvetica','normal');pdf.setTextColor(row.status==='off'?muted:navy);pdf.text(lines,60,y+4);y+=h;
+  pdf.setFont('helvetica','normal');pdf.setTextColor(navy);pdf.text(lines,60,y+4);y+=h;
  }
- y+=2;room(12);pdf.setFontSize(7.5);pdf.setTextColor(muted);
- [[ok,'Rien à signaler / renseigné'],[warn,'À vérifier'],[off,'Indisponible ou non conclu']].forEach(([c,l],i)=>{pdf.setFillColor(c);pdf.circle(20+i*55,y+1,1.2,'F');pdf.text(l,23.5+i*55,y+2);});y+=8;
- text('Lecture au point sélectionné : les zonages ne sont pas testés sur toute la surface de la parcelle. Une absence de résultat ne démontre pas une absence de risque ou de règle. Le zonage seul ne permet pas de conclure à la constructibilité : consultez les documents d\'urbanisme opposables et les services compétents.',{size:8.5,color:muted,gap:2});
- text(`Édité le ${now.toLocaleString('fr-FR')} | Version de travail`,{size:8,color:muted});
- pdf.addPage();page();
- heading('Détail des sources');
- text('Résultats dédoublonnés ; les listes longues sont tronquées. Les liens ouvrent la source pour vérification.',{size:8.5,color:muted,gap:2});
- for(const d of Object.values(data)){
-  room(22);text(d.title,{style:'bold',size:10.5,gap:1});
-  const state=d.status==='error'?'SOURCE INDISPONIBLE':d.status==='loading'?'CONSULTATION EN COURS':`${d.items.length} résultat(s)`;
-  text(`${d.scope} - ${state}`,{size:8.5,color:d.status==='error'?'#98492e':muted,gap:1});
-  if(d.status==='success'&&d.items.length){const list=distinct(d.items,d.key);text(sample(list,12),{size:9,gap:1});}
-  else if(d.status==='success')text('Aucun objet retourné à cet emplacement : aucune conclusion favorable ne peut en être déduite.',{size:9,gap:1});
-  else text(d.status==='error'?'Le service n\'a pas répondu correctement. Aucun résultat ne peut être conclu.':'Les résultats ne sont pas encore disponibles.',{size:9,gap:1});
-  if(d.truncated)text('Résultats partiels : consulter la source pour la liste complète.',{size:8.5,color:'#98492e',gap:1});
-  if(d.key==='risks')text('Risques GASPAR à l\'échelle de la commune : ils ne caractérisent pas l\'exposition exacte de la parcelle.',{size:8.5,color:'#98492e',gap:1});
-  if(d.key==='buildings')text('Données du groupe de bâtiments : un éventuel DPE doit être vérifié pour le logement concerné.',{size:8.5,color:'#98492e',gap:1});
-  {const src=clean(`Source : ${d.source}${d.queriedAt?' | '+new Date(d.queriedAt).toLocaleString('fr-FR'):''}`);room(5);pdf.setFont('helvetica','normal');pdf.setFontSize(7.5);pdf.setTextColor(d.url?'#2353f4':muted);if(d.url)pdf.textWithLink(src+'  (ouvrir)',18,y+1,{url:d.url});else pdf.text(src,18,y+1);y+=4;}
-  y+=2.5;
+ y+=2;text('Lecture au point sélectionné, pas sur toute la parcelle. Une absence de résultat ne prouve pas une absence de risque ou de règle ; le zonage seul ne vaut pas constructibilité.',{size:8,color:muted,gap:1});
+ text(`Édité le ${now.toLocaleDateString('fr-FR')} · Vert : renseigné / rien à signaler · Orange : à vérifier`,{size:8,color:muted,gap:0});
+ const detail=Object.values(data).filter(d=>d.status==='success'&&d.items.length&&distinct(d.items,d.key).some(l=>!/^Périmètre identifié/.test(l)));
+ if(detail.length){
+  pdf.addPage();page();heading('Détail',16);
+  for(const d of detail){
+   const list=sample(distinct(d.items,d.key),d.key==='entreprises'||d.key==='services'?8:10);
+   pdf.setFont('helvetica','normal');pdf.setFontSize(8.5);const lines=pdf.splitTextToSize(clean(list),174).slice(0,4);room(8+lines.length*3.8);
+   pdf.setFont('helvetica','bold');pdf.setFontSize(9.5);pdf.setTextColor(navy);pdf.text(clean(d.title),18,y+3);
+   if(d.url){pdf.setFont('helvetica','normal');pdf.setFontSize(7.5);pdf.setTextColor('#2353f4');pdf.textWithLink('source',192-pdf.getTextWidth('source'),y+3,{url:d.url});}
+   y+=6.5;pdf.setFont('helvetica','normal');pdf.setFontSize(8.5);pdf.setTextColor(navy);pdf.text(lines,18,y);y+=lines.length*3.8+3;
+  }
  }
  const count=pdf.getNumberOfPages();for(let i=1;i<=count;i++){pdf.setPage(i);pdf.setDrawColor(line);pdf.line(18,282,192,282);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(muted);pdf.text('CartoKob | Aide à la décision',18,288);pdf.text(`${i} / ${count}`,192,288,{align:'right'});}
  return pdf;

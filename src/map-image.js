@@ -12,7 +12,7 @@ function loadTile(url){
 }
 // Image JPEG (data URL) d'une carte centrée sur le point : fond OpenStreetMap + parcellaire IGN + repère.
 // Retourne null si le fond de carte n'a pas pu être chargé (le PDF se génère alors sans carte).
-export async function buildMapImage(point,{zoom=18,width=1300,height=680}={}){
+export async function buildMapImage(point,{zoom=18,width=1000,height=520}={}){
  try{
   const n=2**zoom,rad=point.lat*Math.PI/180;
   const px=(point.lon+180)/360*n*256,py=(1-Math.log(Math.tan(rad)+1/Math.cos(rad))/Math.PI)/2*n*256;
@@ -23,7 +23,7 @@ export async function buildMapImage(point,{zoom=18,width=1300,height=680}={}){
   const tiles=await Promise.all(jobs);
   if(!tiles.some(t=>t.base))return null;
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#e9e6dc';ctx.fillRect(0,0,width,height);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,width,height);
   for(const t of tiles){const dx=Math.round(t.tx*256-x0),dy=Math.round(t.ty*256-y0);if(t.base)ctx.drawImage(t.base,dx,dy,256,256);}
   ctx.globalAlpha=.9;
   for(const t of tiles){const dx=Math.round(t.tx*256-x0),dy=Math.round(t.ty*256-y0);if(t.cad)ctx.drawImage(t.cad,dx,dy,256,256);}
@@ -33,6 +33,6 @@ export async function buildMapImage(point,{zoom=18,width=1300,height=680}={}){
   ctx.beginPath();ctx.arc(cx,cy,13,0,Math.PI*2);ctx.fillStyle='#2353f4';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#fff';ctx.stroke();
   ctx.font='20px Arial, sans-serif';ctx.textAlign='right';const label='© OpenStreetMap · Parcellaire Express IGN / DGFiP';
   const w=ctx.measureText(label).width+16;ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(width-w,height-32,w,32);ctx.fillStyle='#333';ctx.fillText(label,width-8,height-9);
-  return canvas.toDataURL('image/jpeg',.88);
+  return canvas.toDataURL('image/png');
  }catch{return null;}
 }
